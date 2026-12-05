@@ -2102,7 +2102,7 @@ class TeamMapActivity : AppCompatActivity(), LocationListener {
     private fun sendSmsToAllRescuers(message: String) {
         try {
             val smsManager = SmsManager.getDefault()
-            val parts = smsManager.divideMessage(message)
+            val parts = smsManager.divideMessage(SmsText.toGsm(message))
             rescuerPhones.forEach { phone -> try { smsManager.sendMultipartTextMessage(phone, null, parts, null, null) } catch (_: Exception) {} }
         } catch (_: Exception) {}
     }
