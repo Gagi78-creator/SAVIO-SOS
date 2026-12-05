@@ -144,17 +144,20 @@ class OnboardingActivity : AppCompatActivity() {
         infoBox.layoutParams = infoParams
         container.addView(infoBox)
 
-        // ─── DUGME NASTAVI ───
+        // ─── DUGME NASTAVI — aktivno samo kad su SVE obavezne dozvole odobrene ───
+        val allGranted = checkAllPermissions()
+
         val btnContinue = Button(this)
-        btnContinue.text = t(
-            "NASTAVI NA UNOS PROFILA →",
-            "CONTINUE TO PROFILE →",
-            "ПРОДОЛЖИТЬ К ПРОФИЛЮ →",
-            "WEITER ZUM PROFIL →"
-        )
+        btnContinue.text = if (allGranted)
+            t("NASTAVI NA UNOS PROFILA →", "CONTINUE TO PROFILE →", "ПРОДОЛЖИТЬ К ПРОФИЛЮ →", "WEITER ZUM PROFIL →")
+        else
+            t("⚠ NAJPRE ODOBRI DOZVOLE", "⚠ GRANT PERMISSIONS FIRST", "⚠ СНАЧАЛА РАЗРЕШИТЕ ДОСТУП", "⚠ ZUERST BERECHTIGUNGEN ERTEILEN")
+
         btnContinue.setTextColor(Color.WHITE)
-        btnContinue.setBackgroundColor(Color.rgb(0, 130, 60))
+        btnContinue.setBackgroundColor(if (allGranted) Color.rgb(0, 130, 60) else Color.rgb(80, 80, 80))
         btnContinue.textSize = 16f
+        btnContinue.isEnabled = allGranted
+        if (!allGranted) btnContinue.alpha = 0.5f
         val btnParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         btnParams.setMargins(0, 0, 0, 16)
         btnContinue.layoutParams = btnParams
@@ -166,26 +169,7 @@ class OnboardingActivity : AppCompatActivity() {
             finish()
         }
 
-        val btnSkip = Button(this)
-        btnSkip.text = t(
-            "PRESKOČI — podesiću kasnije",
-            "SKIP — I'll set up later",
-            "ПРОПУСТИТЬ — настрою позже",
-            "ÜBERSPRINGEN — später einrichten"
-        )
-        btnSkip.setTextColor(Color.rgb(150, 150, 150))
-        btnSkip.setBackgroundColor(Color.TRANSPARENT)
-        btnSkip.textSize = 14f
-        btnSkip.setOnClickListener {
-            getSharedPreferences("savio_prefs", MODE_PRIVATE).edit()
-                .putBoolean("onboardingDone", true)
-                .apply()
-            startActivity(Intent(this, ProfileActivity::class.java))
-            finish()
-        }
-
         container.addView(btnContinue)
-        container.addView(btnSkip)
 
         scrollView.addView(container)
         setContentView(scrollView)
@@ -265,12 +249,19 @@ class OnboardingActivity : AppCompatActivity() {
     }
 
     private fun checkAllPermissions(): Boolean {
-        val permissions = listOf(
+        val base = listOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.SEND_SMS,
             Manifest.permission.CALL_PHONE
         )
-        return permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+        val allBase = base.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+
+        // ACCESS_BACKGROUND_LOCATION se traži tek nakon što je ACCESS_FINE_LOCATION odobrena
+        val bgLocation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        } else true
+
+        return allBase && bgLocation
     }
 
     private fun requestAllPermissions() {
@@ -283,6 +274,18 @@ class OnboardingActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             permissions.add(Manifest.permission.POST_NOTIFICATIONS)
         }
+
+        val fineGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        // ACCESS_BACKGROUND_LOCATION mora biti zatražena ODVOJENO, tek kad je ACCESS_FINE_LOCATION već odobrena
+        // Android odbija zahtev ako se traže zajedno od prvog puta
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && fineGranted) {
+            val bgGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (!bgGranted) {
+                permissions.add(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+        }
+
         ActivityCompat.requestPermissions(this, permissions.toTypedArray(), permissionRequestCode)
     }
 

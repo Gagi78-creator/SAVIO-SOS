@@ -74,6 +74,48 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        // ─── SOS BROJ ───
+        val sosLabel = TextView(this)
+        sosLabel.text = t("SOS broj (primalac poruka)", "SOS number (message recipient)", "SOS номер (получатель)", "SOS-Nummer (Empfänger)")
+        sosLabel.textSize = 18f
+        sosLabel.setTextColor(Color.WHITE)
+        sosLabel.setPadding(0, 24, 0, 8)
+
+        val sosNote = TextView(this)
+        sosNote.text = t(
+            "ℹ️ Na ovaj broj se šalju sve SOS SMS poruke. Unesite u formatu +381...",
+            "ℹ️ All SOS SMS messages are sent to this number. Enter in format +381...",
+            "ℹ️ Все SOS SMS отправляются на этот номер. Формат: +381...",
+            "ℹ️ Alle SOS-SMS werden an diese Nummer gesendet. Format: +381..."
+        )
+        sosNote.textSize = 13f
+        sosNote.setTextColor(Color.rgb(180, 140, 0))
+        sosNote.setPadding(0, 0, 0, 8)
+
+        val sosInput = EditText(this)
+        sosInput.setText(prefs.getString("sosPhone", "+381652013323"))
+        sosInput.setTextColor(Color.WHITE)
+        sosInput.setHintTextColor(Color.GRAY)
+        sosInput.hint = "+381..."
+        sosInput.textSize = 16f
+        sosInput.setBackgroundColor(Color.rgb(25, 30, 42))
+        sosInput.setPadding(16, 12, 16, 12)
+        sosInput.inputType = android.text.InputType.TYPE_CLASS_PHONE
+
+        val btnSaveSos = Button(this)
+        btnSaveSos.text = t("SAČUVAJ SOS BROJ", "SAVE SOS NUMBER", "СОХРАНИТЬ SOS НОМЕР", "SOS-NUMMER SPEICHERN")
+        btnSaveSos.setTextColor(Color.WHITE)
+        btnSaveSos.setBackgroundColor(Color.rgb(0, 100, 180))
+        btnSaveSos.setOnClickListener {
+            val number = sosInput.text.toString().trim()
+            if (number.startsWith("+") && number.length >= 8) {
+                prefs.edit().putString("sosPhone", number).apply()
+                Toast.makeText(this, t("SOS broj sačuvan.", "SOS number saved.", "SOS номер сохранён.", "SOS-Nummer gespeichert."), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, t("Neispravan format broja.", "Invalid number format.", "Неверный формат номера.", "Ungültiges Nummernformat."), Toast.LENGTH_SHORT).show()
+            }
+        }
+
         val languageLabel = TextView(this)
         languageLabel.text = t("Jezik aplikacije", "Application language", "Язык приложения", "Sprache der Anwendung")
         languageLabel.textSize = 18f
@@ -158,6 +200,10 @@ class SettingsActivity : AppCompatActivity() {
         container.addView(btnReadiness)
         container.addView(btnNotifications)
         container.addView(notifNote)
+        container.addView(sosLabel)
+        container.addView(sosNote)
+        container.addView(sosInput)
+        container.addView(btnSaveSos)
         container.addView(languageLabel)
         container.addView(radioGroup)
         container.addView(btnSaveLanguage)

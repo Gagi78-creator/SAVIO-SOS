@@ -36,12 +36,45 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private var tts: TextToSpeech? = null
 
-    private val sosNumbers = listOf(
-        "+381652013323",
-        "+381691604996",
-        "+381655689578",
-        "+381617619960"
-    )
+    // SOS brojevi — keširan iz Firebase savio_config/sos_numbers
+    // Fallback: jedan hardkodiran broj ako Firebase nije dostupan i nema kešа
+    private fun getCachedSosNumbers(): List<String> {
+        val prefs = getSharedPreferences("savio_prefs", MODE_PRIVATE)
+        val cached = prefs.getString("cachedSosNumbers", null)
+        return if (!cached.isNullOrBlank()) {
+            cached.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        } else {
+            listOf("+381652013323")
+        }
+    }
+
+    // Povlači listu brojeva iz Firebase, kešira je, pa poziva callback sa listom
+    private fun fetchSosNumbersThenRun(onReady: (List<String>) -> Unit) {
+        try {
+            com.google.firebase.database.FirebaseDatabase.getInstance()
+                .getReference("savio_config/sos_numbers")
+                .get()
+                .addOnSuccessListener { snapshot ->
+                    val numbers = snapshot.children.mapNotNull { it.getValue(String::class.java) }.filter { it.isNotEmpty() }
+                    if (numbers.isNotEmpty()) {
+                        // Keširaj u prefs za offline upotrebu
+                        getSharedPreferences("savio_prefs", MODE_PRIVATE).edit()
+                            .putString("cachedSosNumbers", numbers.joinToString(","))
+                            .apply()
+                        onReady(numbers)
+                    } else {
+                        // Firebase node prazan ili ne postoji — koristi keš
+                        onReady(getCachedSosNumbers())
+                    }
+                }
+                .addOnFailureListener {
+                    // Nema interneta — koristi keš
+                    onReady(getCachedSosNumbers())
+                }
+        } catch (_: Exception) {
+            onReady(getCachedSosNumbers())
+        }
+    }
 
     private val permissionRequestCode = 101
     private val deniedPermissionsMap = mutableMapOf<String, Int>()
@@ -604,47 +637,50 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        status.text = t("Tražim GPS lokaciju...", "Getting GPS location...", "Получение GPS-координат...", "GPS-Standort wird ermittelt...")
+        status.text = t("Pripremam SOS...", "Preparing SOS...", "Подготовка SOS...", "SOS wird vorbereitet...")
 
-        getFreshLocation { location ->
-            val incidentId = generateIncidentId()
+        // Prvo povuci aktuelne SOS brojeve iz Firebase, pa aktiviraj
+        fetchSosNumbersThenRun { numbers ->
+            getFreshLocation { location ->
+                val incidentId = generateIncidentId()
 
-            getSharedPreferences("savio_prefs", MODE_PRIVATE).edit()
-                .putString("incidentId", incidentId)
-                .putString("incidentPriority", priority)
-                .putString("incidentCondition", condition)
-                .apply()
-
-            val message = buildSosMessage(location, incidentId, priority, condition)
-            sosNumbers.forEach { number -> sendSms(number, message) }
-
-            if (location != null) {
-                saveSosActive(location, incidentId, priority, condition)
-                startLocationMonitor(location, incidentId, priority, condition)
-                startVictimTracking(incidentId)
-            } else {
                 getSharedPreferences("savio_prefs", MODE_PRIVATE).edit()
-                    .putBoolean("sosActive", true)
                     .putString("incidentId", incidentId)
                     .putString("incidentPriority", priority)
                     .putString("incidentCondition", condition)
                     .apply()
-                status.text = t(
-                    "SOS poruke su poslate, ali početna GPS lokacija nije dostupna za nadzor kretanja.",
-                    "SOS messages sent, but initial GPS location is not available for movement monitoring.",
-                    "SOS-сообщения отправлены, но начальное GPS-местоположение недоступно.",
-                    "SOS-Nachrichten gesendet, aber anfänglicher GPS-Standort nicht verfügbar."
-                )
-            }
 
-            status.text = buildSosActivatedStatusText(incidentId, priority, condition)
-            mainContainer.removeAllViews()
-            buildHomeScreen()
-            // Poziv posle buildHomeScreen — foreground servis mora biti aktivan pre dialera
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                callPrimaryNumber()
-            }, 1500)
-        }
+                val message = buildSosMessage(location, incidentId, priority, condition)
+                numbers.forEach { number -> sendSms(number, message) }
+
+                if (location != null) {
+                    saveSosActive(location, incidentId, priority, condition)
+                    startLocationMonitor(location, incidentId, priority, condition, numbers)
+                    startVictimTracking(incidentId)
+                } else {
+                    getSharedPreferences("savio_prefs", MODE_PRIVATE).edit()
+                        .putBoolean("sosActive", true)
+                        .putString("incidentId", incidentId)
+                        .putString("incidentPriority", priority)
+                        .putString("incidentCondition", condition)
+                        .apply()
+                    status.text = t(
+                        "SOS poruke su poslate, ali početna GPS lokacija nije dostupna za nadzor kretanja.",
+                        "SOS messages sent, but initial GPS location is not available for movement monitoring.",
+                        "SOS-сообщения отправлены, но начальное GPS-местоположение недоступно.",
+                        "SOS-Nachrichten gesendet, aber anfänglicher GPS-Standort nicht verfügbar."
+                    )
+                }
+
+                status.text = buildSosActivatedStatusText(incidentId, priority, condition)
+                mainContainer.removeAllViews()
+                buildHomeScreen()
+                // Poziv posle buildHomeScreen — foreground servis mora biti aktivan pre dialera
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    callPrimaryNumber()
+                }, 1500)
+            }
+        } // kraj fetchSosNumbersThenRun
     }
 
     private fun deactivateSos(reason: String) {
@@ -668,7 +704,7 @@ class MainActivity : AppCompatActivity() {
         val condition = prefs.getString("incidentCondition", "Nepoznato") ?: "Nepoznato"
 
         val message = buildCancelMessage(location, incidentId, priority, condition, reason)
-        sosNumbers.forEach { number -> sendSms(number, message) }
+        getCachedSosNumbers().forEach { number -> sendSms(number, message) }
 
         // Ukloni SOS lokaciju iz Firebase
         try {
@@ -726,14 +762,14 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
-    private fun startLocationMonitor(startLocation: Location, incidentId: String, priority: String, condition: String) {
+    private fun startLocationMonitor(startLocation: Location, incidentId: String, priority: String, condition: String, numbers: List<String> = getCachedSosNumbers()) {
         val intent = Intent(this, LocationMonitorService::class.java)
         intent.putExtra("start_lat", startLocation.latitude)
         intent.putExtra("start_lon", startLocation.longitude)
         intent.putExtra("incident_id", incidentId)
         intent.putExtra("incident_priority", priority)
         intent.putExtra("incident_condition", condition)
-        intent.putStringArrayListExtra("sos_numbers", ArrayList(sosNumbers))
+        intent.putStringArrayListExtra("sos_numbers", ArrayList(numbers))
         startService(intent)
     }
 
@@ -934,7 +970,7 @@ class MainActivity : AppCompatActivity() {
     private fun callPrimaryNumber() {
         try {
             val intent = Intent(Intent.ACTION_CALL)
-            intent.data = Uri.parse("tel:${sosNumbers.first()}")
+            intent.data = Uri.parse("tel:${getCachedSosNumbers().first()}")
             startActivity(intent)
         } catch (e: Exception) {
             Toast.makeText(this, "Greška pri pozivu: ${e.message}", Toast.LENGTH_LONG).show()

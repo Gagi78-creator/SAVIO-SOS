@@ -22,6 +22,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.telephony.SmsManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -47,6 +48,8 @@ class LocationMonitorService : Service(), LocationListener {
     private val requiredMovementConfirmations = 3
     private val movementThresholdMeters = 50f
     private val maxAcceptedAccuracyMeters = 50f
+
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private var toneGenerator: ToneGenerator? = null
     private var alarmActive = false
@@ -164,6 +167,14 @@ class LocationMonitorService : Service(), LocationListener {
         } else {
             startForeground(notificationId, buildNotification())
         }
+
+        // Wake Lock — sprečava Android da ugasi CPU i GPS dok je ekran zaključan
+        if (wakeLock == null) {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "savio:LocationWakeLock")
+            wakeLock?.acquire()
+        }
+
         startLocationUpdates()
         startPeriodicLocationSending()
 
@@ -534,9 +545,20 @@ class LocationMonitorService : Service(), LocationListener {
         return (level * 100) / scale
     }
 
+    // Transkripcija srpskih dijakritika u ASCII — sprečava Unicode SMS (70 chars/part → 160 chars/part)
+    private fun stripDiacritics(text: String): String {
+        return text
+            .replace('š', 's').replace('Š', 'S')
+            .replace('č', 'c').replace('Č', 'C')
+            .replace('ć', 'c').replace('Ć', 'C')
+            .replace('ž', 'z').replace('Ž', 'Z')
+            .replace('đ', 'dj').replace('Đ', 'Dj')
+            .replace('â€ž', '"').replace('â€œ', '"') // cleanup encoding artifacts
+    }
+
     private fun sendSms(number: String, message: String) {
         val smsId = nextSmsId++
-        smsQueue[smsId] = PendingSms(number, message, 0)
+        smsQueue[smsId] = PendingSms(number, stripDiacritics(message), 0)
         sendSmsAttempt(smsId)
     }
 
@@ -600,6 +622,14 @@ class LocationMonitorService : Service(), LocationListener {
         handler.removeCallbacks(periodicRunnable)
         handler.removeCallbacks(alarmRunnable)
         stopWarningAlarm()
+
+        // Oslobodi Wake Lock
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {
+        } finally {
+            wakeLock = null
+        }
 
         try {
             unregisterReceiver(smsSentReceiver)
