@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!--  Wake Lock: CPU ostaje budan dok je SOS aktivan i ekran zaključan  -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!--  Priprema telefona: direktan prozor za rad u pozadini i upozorenje preko celog ekrana  -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <!--  Internet i mreža (OSM mape, Firebase)  -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>

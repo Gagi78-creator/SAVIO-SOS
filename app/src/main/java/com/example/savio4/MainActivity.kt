@@ -41,6 +41,46 @@ class MainActivity : AppCompatActivity() {
     )
 
     private val permissionRequestCode = 101
+
+    // Da li je telefon bio spreman pri poslednjem crtanju ekrana (za crveni baner)
+    private var lastReadinessOk = true
+
+    override fun onResume() {
+        super.onResume()
+        // Ako se stanje promenilo (npr. korisnik isključio dozvolu ili je upravo sve odobrio), precrtaj ekran
+        val ok = PhoneReadiness.allOk(this)
+        if (ok != lastReadinessOk) {
+            lastReadinessOk = ok
+            mainContainer.removeAllViews()
+            buildHomeScreen()
+        }
+    }
+
+    // Crveni baner na vrhu glavnog ekrana kad telefon nije spreman za SOS
+    private fun buildReadinessBanner(): TextView? {
+        val missing = PhoneReadiness.missing(this)
+        if (missing.isEmpty()) return null
+        val banner = TextView(this)
+        banner.text = t(
+            "⚠ TELEFON NIJE SPREMAN ZA SOS (${missing.size}) — dodirnite i ispravite",
+            "⚠ PHONE NOT READY FOR SOS (${missing.size}) — tap to fix",
+            "⚠ ТЕЛЕФОН НЕ ГОТОВ К SOS (${missing.size}) — нажмите, чтобы исправить",
+            "⚠ TELEFON NICHT SOS-BEREIT (${missing.size}) — tippen zum Beheben"
+        )
+        banner.textSize = 15f
+        banner.setTextColor(Color.WHITE)
+        banner.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        banner.gravity = Gravity.CENTER
+        banner.setPadding(24, 20, 24, 20)
+        banner.setBackgroundColor(Color.rgb(183, 28, 28))
+        val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        params.setMargins(0, 0, 0, 12)
+        banner.layoutParams = params
+        banner.setOnClickListener {
+            startActivity(Intent(this, OnboardingActivity::class.java).putExtra(OnboardingActivity.EXTRA_FROM_MAIN, true))
+        }
+        return banner
+    }
     private val deniedPermissionsMap = mutableMapOf<String, Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,8 +90,11 @@ class MainActivity : AppCompatActivity() {
         mainContainer = findViewById(R.id.mainContainer)
         mainContainer.removeAllViews()
 
-        requestNeededPermissions()
-        requestBatteryOptimizationExemption()
+        // Priprema telefona: ako bilo šta fali, otvori spisak ✅/❌ (umesto pojedinačnih prozora sa PRESKOČI)
+        lastReadinessOk = PhoneReadiness.allOk(this)
+        if (!lastReadinessOk) {
+            startActivity(Intent(this, OnboardingActivity::class.java).putExtra(OnboardingActivity.EXTRA_FROM_MAIN, true))
+        }
         buildHomeScreen()
         applyWindowInsets()
         startListeningIncomingSos()
@@ -134,36 +177,6 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(t("ZATVORI", "CLOSE", "ЗАКРЫТЬ", "SCHLIESSEN"), null)
             .setCancelable(false)
             .show()
-    }
-
-    private fun requestBatteryOptimizationExemption() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-                AlertDialog.Builder(this)
-                    .setTitle(t("⚠️ OPTIMIZACIJA BATERIJE", "⚠️ BATTERY OPTIMIZATION", "⚠️ ОПТИМИЗАЦИЯ БАТАРЕИ", "⚠️ AKKUOPTIMIERUNG"))
-                    .setMessage(t(
-                        "Android može automatski ugasiti praćenje lokacije.\n\nDa bi SOS nadzor radio neprekidno, isključite optimizaciju baterije za ovu aplikaciju.\n\nPritisnite DOZVOLI na sledećem ekranu.",
-                        "Android may stop location monitoring to save battery.\n\nTo keep SOS monitoring running, disable battery optimization for this app.\n\nPress ALLOW on the next screen.",
-                        "Android может остановить мониторинг местоположения.\n\nНажмите РАЗРЕШИТЬ на следующем экране.",
-                        "Android kann die Standortüberwachung stoppen.\n\nBitte ZULASSEN auf dem nächsten Bildschirm drücken."
-                    ))
-                    .setPositiveButton(t("NASTAVI", "CONTINUE", "ПРОДОЛЖИТЬ", "WEITER")) { _, _ ->
-                        try {
-                            val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                            intent.data = Uri.parse("package:$packageName")
-                            startActivity(intent)
-                        } catch (e: Exception) {
-                            try {
-                                startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                            } catch (_: Exception) {}
-                        }
-                    }
-                    .setNegativeButton(t("PRESKOCI", "SKIP", "ПРОПУСТИТЬ", "ÜBERSPRINGEN"), null)
-                    .setCancelable(false)
-                    .show()
-            }
-        }
     }
 
     private fun localizePermissionName(permission: String): String {
@@ -376,6 +389,7 @@ class MainActivity : AppCompatActivity() {
 
         btnSurvival.setOnClickListener { showSurvivalTips() }
 
+        buildReadinessBanner()?.let { mainContainer.addView(it) }
         mainContainer.addView(logo)
         mainContainer.addView(title)
         mainContainer.addView(subtitle)

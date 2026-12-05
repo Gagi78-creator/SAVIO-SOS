@@ -1,23 +1,29 @@
 package com.example.savio4
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
 import android.view.Gravity
 import android.widget.*
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
+import com.example.savio4.PhoneReadiness.Item
 
+// PRIPREMA TELEFONA — po uzoru na Vatrogasci GPS.
+// Spisak ✅/❌ za sve što SOS treba. Uz svaku stavku piše ZAŠTO je potrebna
+// i dugme koje vodi pravo na mesto gde se odobrava. Nastavak je moguć
+// tek kad su SVE stavke ✅ (nema "PRESKOČI").
+// Isti ekran se otvara i iz glavnog ekrana kad nešto kasnije prestane da važi.
 class OnboardingActivity : AppCompatActivity() {
+
+    companion object {
+        // true = otvoreno iz glavnog ekrana (posle "Nastavi" samo se zatvara)
+        const val EXTRA_FROM_MAIN = "fromMain"
+    }
 
     private val permissionRequestCode = 201
 
@@ -28,7 +34,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Osvježi ekran kada se korisnik vrati iz podešavanja
+        // Osveži spisak kada se korisnik vrati iz sistemskih podešavanja
         buildScreen()
     }
 
@@ -40,9 +46,8 @@ class OnboardingActivity : AppCompatActivity() {
         container.orientation = LinearLayout.VERTICAL
         container.setPadding(32, 50, 32, 32)
 
-        // ─── NASLOV ───
         val title = TextView(this)
-        title.text = t("⚙️ PODEŠAVANJE APLIKACIJE", "⚙️ APP SETUP", "⚙️ НАСТРОЙКА ПРИЛОЖЕНИЯ", "⚙️ APP-EINRICHTUNG")
+        title.text = t("⚙️ PRIPREMA TELEFONA", "⚙️ PHONE SETUP", "⚙️ ПОДГОТОВКА ТЕЛЕФОНА", "⚙️ TELEFON-VORBEREITUNG")
         title.textSize = 26f
         title.setTextColor(Color.WHITE)
         title.typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -50,156 +55,242 @@ class OnboardingActivity : AppCompatActivity() {
 
         val subtitle = TextView(this)
         subtitle.text = t(
-            "Da bi aplikacija radila ispravno, potrebno je odobriti nekoliko podešavanja. Ovo se radi samo jednom.",
-            "To make the app work correctly, a few settings need to be approved. This is done only once.",
-            "Для правильной работы приложения необходимо одобрить несколько настроек. Это делается один раз.",
-            "Damit die App korrekt funktioniert, müssen einige Einstellungen genehmigt werden. Dies wird nur einmal gemacht."
+            "Da bi SOS stigao do spasilaca i kad je ekran zaključan, sve stavke moraju biti ✅. Dodirnite dugme ispod stavke sa ❌ i uradite ono što piše.",
+            "For SOS to reach rescuers even with the screen locked, all items must be ✅. Tap the button under each ❌ item and do what it says.",
+            "Чтобы SOS дошёл до спасателей даже при заблокированном экране, все пункты должны быть ✅. Нажмите кнопку под пунктом с ❌.",
+            "Damit SOS die Retter auch bei gesperrtem Bildschirm erreicht, müssen alle Punkte ✅ sein. Tippen Sie auf die Schaltfläche unter jedem ❌."
         )
         subtitle.textSize = 14f
         subtitle.setTextColor(Color.rgb(180, 180, 180))
-        subtitle.setPadding(0, 0, 0, 32)
+        subtitle.setPadding(0, 0, 0, 24)
 
         container.addView(title)
         container.addView(subtitle)
 
-        // ─── KORAK 1 — DOZVOLE ───
-        val allPermsGranted = checkAllPermissions()
-        container.addView(buildStep(
-            number = "1",
-            title = t("DOZVOLE ZA APLIKACIJU", "APP PERMISSIONS", "РАЗРЕШЕНИЯ ПРИЛОЖЕНИЯ", "APP-BERECHTIGUNGEN"),
-            description = t(
-                "Lokacija (GPS), Slanje SMS, Obaveštenja",
-                "Location (GPS), Send SMS, Notifications",
-                "Местоположение (GPS), Отправка SMS, Уведомления",
-                "Standort (GPS), SMS senden, Benachrichtigungen"
-            ),
-            buttonText = if (allPermsGranted)
-                t("✅ SVE DOZVOLE ODOBRENE", "✅ ALL PERMISSIONS GRANTED", "✅ ВСЕ РАЗРЕШЕНИЯ ОДОБРЕНЫ", "✅ ALLE BERECHTIGUNGEN ERTEILT")
-            else
-                t("ODOBRI DOZVOLE", "GRANT PERMISSIONS", "РАЗРЕШИТЬ", "BERECHTIGUNGEN ERTEILEN"),
-            buttonColor = if (allPermsGranted) Color.rgb(0, 130, 60) else Color.rgb(0, 100, 180),
-            enabled = !allPermsGranted,
-            onClick = { requestAllPermissions() }
-        ))
+        val items = PhoneReadiness.visibleItems()
+        val missing = PhoneReadiness.missing(this)
 
-        // ─── KORAK 2 — OBAVEŠTENJA ───
-        container.addView(buildStep(
-            number = "2",
-            title = t("PODEŠAVANJA OBAVEŠTENJA", "NOTIFICATION SETTINGS", "НАСТРОЙКИ УВЕДОМЛЕНИЙ", "BENACHRICHTIGUNGSEINSTELLUNGEN"),
-            description = t(
-                "Postavite obaveštenja na maksimum — iskačući prozori sa detaljima. Ovo je važno da ne propustite SOS alarm.",
-                "Set notifications to maximum — pop-up windows with details. This is important so you don't miss SOS alerts.",
-                "Установите уведомления на максимум — всплывающие окна с деталями. Это важно, чтобы не пропустить SOS-сигнал.",
-                "Benachrichtigungen auf Maximum setzen — Popup-Fenster mit Details. Wichtig, um SOS-Alarme nicht zu verpassen."
-            ),
-            buttonText = t(
-                "OTVORI PODEŠAVANJA OBAVEŠTENJA",
-                "OPEN NOTIFICATION SETTINGS",
-                "ОТКРЫТЬ НАСТРОЙКИ УВЕДОМЛЕНИЙ",
-                "BENACHRICHTIGUNGSEINSTELLUNGEN ÖFFNEN"
-            ),
-            buttonColor = Color.rgb(150, 80, 0),
-            enabled = true,
-            onClick = { openNotificationSettings() }
-        ))
+        // Rezime
+        val summary = TextView(this)
+        summary.text = if (missing.isEmpty())
+            t("✅ TELEFON JE SPREMAN ZA SOS", "✅ PHONE IS READY FOR SOS", "✅ ТЕЛЕФОН ГОТОВ К SOS", "✅ TELEFON IST SOS-BEREIT")
+        else
+            t("❌ NIJE SPREMNO: ", "❌ NOT READY: ", "❌ НЕ ГОТОВО: ", "❌ NICHT BEREIT: ") +
+                "${items.size - missing.size}/${items.size}"
+        summary.textSize = 16f
+        summary.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        summary.setTextColor(Color.WHITE)
+        summary.setPadding(24, 16, 24, 16)
+        val sumBg = GradientDrawable()
+        sumBg.setColor(if (missing.isEmpty()) Color.rgb(27, 94, 32) else Color.rgb(127, 29, 29))
+        sumBg.cornerRadius = 12f
+        summary.background = sumBg
+        val sumParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        sumParams.setMargins(0, 0, 0, 20)
+        summary.layoutParams = sumParams
+        container.addView(summary)
 
-        // ─── KORAK 3 — BATERIJA ───
-        val batteryOptimized = isBatteryOptimizationEnabled()
-        container.addView(buildStep(
-            number = "3",
-            title = t("OPTIMIZACIJA BATERIJE", "BATTERY OPTIMIZATION", "ОПТИМИЗАЦИЯ БАТАРЕИ", "AKKUOPTIMIERUNG"),
-            description = t(
-                "Isključite optimizaciju baterije za SAVIO SOS — sprečava Android da gasi praćenje lokacije u pozadini.",
-                "Disable battery optimization for SAVIO SOS — prevents Android from shutting down location tracking in background.",
-                "Отключите оптимизацию батареи для SAVIO SOS — Android не будет останавливать отслеживание местоположения.",
-                "Akkuoptimierung für SAVIO SOS deaktivieren — verhindert, dass Android die Standortverfolgung stoppt."
-            ),
-            buttonText = if (!batteryOptimized)
-                t("✅ BATERIJA PODEŠENA", "✅ BATTERY SET", "✅ БАТАРЕЯ НАСТРОЕНА", "✅ AKKU EINGESTELLT")
-            else
-                t("ISKLJUČI OPTIMIZACIJU", "DISABLE OPTIMIZATION", "ОТКЛЮЧИТЬ ОПТИМИЗАЦИЮ", "OPTIMIERUNG DEAKTIVIEREN"),
-            buttonColor = if (!batteryOptimized) Color.rgb(0, 130, 60) else Color.rgb(100, 50, 0),
-            enabled = batteryOptimized,
-            onClick = { openBatterySettings() }
-        ))
+        items.forEachIndexed { index, item ->
+            container.addView(buildItemCard(index + 1, item, PhoneReadiness.isOk(this, item)))
+        }
 
-        // ─── INFO BOX ───
-        val infoBox = TextView(this)
-        infoBox.text = "ℹ️ " + t(
-            "Obaveštenja i optimizacija baterije se podešavaju ručno u sistemskim podešavanjima. Ovo je Android zahtev koji ne možemo zaobići.",
-            "Notifications and battery optimization are set manually in system settings. This is an Android requirement we cannot bypass.",
-            "Уведомления и оптимизация батареи настраиваются вручную в системных настройках. Это требование Android.",
-            "Benachrichtigungen und Akkuoptimierung werden manuell in den Systemeinstellungen festgelegt. Android-Anforderung."
-        )
-        infoBox.textSize = 12f
-        infoBox.setTextColor(Color.rgb(150, 150, 150))
-        infoBox.setPadding(16, 16, 16, 16)
-        val infoBg = GradientDrawable()
-        infoBg.setColor(Color.rgb(20, 25, 35))
-        infoBg.cornerRadius = 12f
-        infoBg.setStroke(1, Color.rgb(50, 60, 80))
-        infoBox.background = infoBg
-        val infoParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        infoParams.setMargins(0, 16, 0, 24)
-        infoBox.layoutParams = infoParams
-        container.addView(infoBox)
-
-        // ─── DUGME NASTAVI ───
+        // ─── NASTAVI — aktivno samo kad je SVE ✅ ───
+        val allOk = missing.isEmpty()
         val btnContinue = Button(this)
-        btnContinue.text = t(
-            "NASTAVI NA UNOS PROFILA →",
-            "CONTINUE TO PROFILE →",
-            "ПРОДОЛЖИТЬ К ПРОФИЛЮ →",
-            "WEITER ZUM PROFIL →"
-        )
+        btnContinue.text = if (allOk)
+            t("NASTAVI →", "CONTINUE →", "ПРОДОЛЖИТЬ →", "WEITER →")
+        else
+            t("⚠ NAJPRE URADITE SVE STAVKE SA ❌", "⚠ FIRST COMPLETE ALL ❌ ITEMS", "⚠ СНАЧАЛА ВЫПОЛНИТЕ ВСЕ ПУНКТЫ С ❌", "⚠ ZUERST ALLE ❌-PUNKTE ERLEDIGEN")
         btnContinue.setTextColor(Color.WHITE)
-        btnContinue.setBackgroundColor(Color.rgb(0, 130, 60))
+        btnContinue.setBackgroundColor(if (allOk) Color.rgb(0, 130, 60) else Color.rgb(80, 80, 80))
         btnContinue.textSize = 16f
+        btnContinue.isEnabled = allOk
+        if (!allOk) btnContinue.alpha = 0.5f
         val btnParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        btnParams.setMargins(0, 0, 0, 16)
+        btnParams.setMargins(0, 8, 0, 16)
         btnContinue.layoutParams = btnParams
-        btnContinue.setOnClickListener {
-            getSharedPreferences("savio_prefs", MODE_PRIVATE).edit()
-                .putBoolean("onboardingDone", true)
-                .apply()
-            startActivity(Intent(this, ProfileActivity::class.java))
-            finish()
-        }
-
-        val btnSkip = Button(this)
-        btnSkip.text = t(
-            "PRESKOČI — podesiću kasnije",
-            "SKIP — I'll set up later",
-            "ПРОПУСТИТЬ — настрою позже",
-            "ÜBERSPRINGEN — später einrichten"
-        )
-        btnSkip.setTextColor(Color.rgb(150, 150, 150))
-        btnSkip.setBackgroundColor(Color.TRANSPARENT)
-        btnSkip.textSize = 14f
-        btnSkip.setOnClickListener {
-            getSharedPreferences("savio_prefs", MODE_PRIVATE).edit()
-                .putBoolean("onboardingDone", true)
-                .apply()
-            startActivity(Intent(this, ProfileActivity::class.java))
-            finish()
-        }
-
+        btnContinue.setOnClickListener { onContinue() }
         container.addView(btnContinue)
-        container.addView(btnSkip)
 
         scrollView.addView(container)
         setContentView(scrollView)
     }
 
-    private fun buildStep(
-        number: String,
-        title: String,
-        description: String,
-        buttonText: String,
-        buttonColor: Int,
-        enabled: Boolean,
-        onClick: () -> Unit
-    ): LinearLayout {
+    private fun onContinue() {
+        if (!PhoneReadiness.allOk(this)) {
+            buildScreen()
+            return
+        }
+        val prefs = getSharedPreferences("savio_prefs", MODE_PRIVATE)
+        prefs.edit().putBoolean("onboardingDone", true).apply()
+        if (intent.getBooleanExtra(EXTRA_FROM_MAIN, false) || prefs.getBoolean("profileSaved", false)) {
+            finish()
+        } else {
+            startActivity(Intent(this, ProfileActivity::class.java))
+            finish()
+        }
+    }
+
+    // ─────────────────────────────────────────────
+    // STAVKE
+    // ─────────────────────────────────────────────
+
+    private fun itemTitle(item: Item): String = when (item) {
+        Item.LOCATION -> t("Lokacija (precizna)", "Location (precise)", "Местоположение (точное)", "Standort (genau)")
+        Item.LOCATION_ALWAYS -> t("Lokacija: dozvoli UVEK", "Location: allow ALL THE TIME", "Местоположение: разрешить ВСЕГДА", "Standort: IMMER erlauben")
+        Item.SMS -> t("Slanje SMS poruka", "Sending SMS", "Отправка SMS", "SMS senden")
+        Item.NOTIFICATIONS -> t("Obaveštenja", "Notifications", "Уведомления", "Benachrichtigungen")
+        Item.FULL_SCREEN -> t("Upozorenje preko celog ekrana", "Full-screen alert", "Полноэкранное оповещение", "Vollbild-Warnung")
+        Item.BATTERY -> t("Rad u pozadini (baterija)", "Background work (battery)", "Работа в фоне (батарея)", "Hintergrundbetrieb (Akku)")
+        Item.GPS_ON -> t("Lokacija uključena na telefonu", "Location turned on", "Геолокация включена", "Standort eingeschaltet")
+        Item.VENDOR -> t("Podešavanje proizvođača telefona", "Phone manufacturer setting", "Настройка производителя", "Herstellereinstellung")
+    }
+
+    private fun itemWhy(item: Item): String = when (item) {
+        Item.LOCATION -> t(
+            "Bez ovoga aplikacija ne može da odredi gde ste.",
+            "Without this the app cannot determine where you are.",
+            "Без этого приложение не может определить, где вы.",
+            "Ohne dies kann die App Ihren Standort nicht bestimmen.")
+        Item.LOCATION_ALWAYS -> t(
+            "Da lokacija stiže i kad je ekran zaključan ili je aplikacija u pozadini. Na sledećem ekranu izaberite „Dozvoli uvek“ (ili „Uvek dozvoli“).",
+            "So location keeps working with the screen locked or the app in the background. On the next screen choose \"Allow all the time\".",
+            "Чтобы местоположение передавалось при заблокированном экране. На следующем экране выберите «Разрешить всегда».",
+            "Damit der Standort auch bei gesperrtem Bildschirm übertragen wird. Wählen Sie auf dem nächsten Bildschirm „Immer zulassen“.")
+        Item.SMS -> t(
+            "SOS poruka sa lokacijom ide SMS-om, pa radi i bez interneta.",
+            "The SOS message with location is sent by SMS, so it works without internet.",
+            "SOS-сообщение с местоположением отправляется по SMS, работает без интернета.",
+            "Die SOS-Nachricht mit Standort wird per SMS gesendet, auch ohne Internet.")
+        Item.NOTIFICATIONS -> t(
+            "Bez obaveštenja nećete videti upozorenje o pomeranju, slaboj bateriji ili isključenoj lokaciji. Podesite ih na najviši nivo (iskačući prozor, zvuk).",
+            "Without notifications you won't see movement, low battery or location-off alerts. Set them to the highest level (pop-up, sound).",
+            "Без уведомлений вы не увидите предупреждения. Установите максимальный уровень (всплывающее окно, звук).",
+            "Ohne Benachrichtigungen sehen Sie keine Warnungen. Auf höchste Stufe stellen (Pop-up, Ton).")
+        Item.FULL_SCREEN -> t(
+            "Da se upozorenje prikaže preko celog ekrana i kad je telefon zaključan. Uključite prekidač za SAVIO SOS.",
+            "So the alert shows full-screen even when the phone is locked. Turn on the switch for SAVIO SOS.",
+            "Чтобы предупреждение показывалось на весь экран даже на заблокированном телефоне. Включите переключатель для SAVIO SOS.",
+            "Damit die Warnung auch bei gesperrtem Telefon als Vollbild erscheint. Schalter für SAVIO SOS einschalten.")
+        Item.BATTERY -> t(
+            "Inače Android može da ugasi praćenje lokacije da bi štedeo bateriju. Na sledećem ekranu pritisnite „Dozvoli“.",
+            "Otherwise Android may stop location tracking to save battery. Press \"Allow\" on the next screen.",
+            "Иначе Android может остановить отслеживание для экономии батареи. Нажмите «Разрешить».",
+            "Sonst kann Android die Ortung zum Akkusparen stoppen. Auf dem nächsten Bildschirm „Zulassen“ drücken.")
+        Item.GPS_ON -> t(
+            "Lokacija (GPS) je isključena na telefonu. Uključite je, inače spasioci ne vide gde ste.",
+            "Location (GPS) is turned off on the phone. Turn it on, otherwise rescuers cannot see where you are.",
+            "Геолокация (GPS) выключена. Включите её, иначе спасатели не увидят, где вы.",
+            "Standort (GPS) ist ausgeschaltet. Einschalten, sonst sehen die Retter nicht, wo Sie sind.")
+        Item.VENDOR -> vendorText()
+    }
+
+    private fun vendorText(): String = when (PhoneReadiness.vendorKind()) {
+        "huawei" -> t(
+            "Huawei/Honor: Podešavanja → Baterija → Pokretanje aplikacija → SAVIO SOS → isključi „Upravljaj automatski“ i uključi SVA TRI prekidača (Automatsko pokretanje, Sekundarno pokretanje, Rad u pozadini). Zatim u listi nedavnih aplikacija zaključaj aplikaciju (katanac).",
+            "Huawei/Honor: Settings → Battery → App launch → SAVIO SOS → turn off \"Manage automatically\" and turn on ALL THREE switches (Auto-launch, Secondary launch, Run in background). Then lock the app in the recent apps list (padlock).",
+            "Huawei/Honor: Настройки → Батарея → Запуск приложений → SAVIO SOS → выключите «Управлять автоматически» и включите ВСЕ ТРИ переключателя. Затем закрепите приложение в списке недавних (замок).",
+            "Huawei/Honor: Einstellungen → Akku → App-Start → SAVIO SOS → „Automatisch verwalten“ aus und ALLE DREI Schalter ein. Dann App in der Liste der letzten Apps sperren (Schloss).")
+        "xiaomi" -> t(
+            "Xiaomi: Podešavanja → Aplikacije → SAVIO SOS → uključi Autostart, a Štednja baterije → Bez ograničenja. Zaključaj aplikaciju u listi nedavnih.",
+            "Xiaomi: Settings → Apps → SAVIO SOS → turn on Autostart, and Battery saver → No restrictions. Lock the app in the recent apps list.",
+            "Xiaomi: Настройки → Приложения → SAVIO SOS → включите Автозапуск, Экономия батареи → Без ограничений. Закрепите приложение в списке недавних.",
+            "Xiaomi: Einstellungen → Apps → SAVIO SOS → Autostart ein, Akkusparmodus → Keine Einschränkungen. App in der Liste der letzten Apps sperren.")
+        "samsung" -> t(
+            "Samsung: Podešavanja → Baterija → Ograničenja pozadinske upotrebe → Aplikacije koje nikad ne spavaju → dodaj SAVIO SOS.",
+            "Samsung: Settings → Battery → Background usage limits → Never sleeping apps → add SAVIO SOS.",
+            "Samsung: Настройки → Батарея → Ограничения фонового использования → Приложения, которые никогда не спят → добавьте SAVIO SOS.",
+            "Samsung: Einstellungen → Akku → Hintergrundnutzungslimits → Nie schlafende Apps → SAVIO SOS hinzufügen.")
+        else -> t(
+            "Dozvoli Autostart i rad u pozadini za SAVIO SOS u podešavanjima baterije i aplikacije, i zaključaj aplikaciju u listi nedavnih.",
+            "Allow Autostart and background activity for SAVIO SOS in battery and app settings, and lock the app in the recent apps list.",
+            "Разрешите автозапуск и работу в фоне для SAVIO SOS и закрепите приложение в списке недавних.",
+            "Autostart und Hintergrundaktivität für SAVIO SOS erlauben und App in der Liste der letzten Apps sperren.")
+    }
+
+    private fun itemButton(item: Item): String = when (item) {
+        Item.LOCATION -> t("DOZVOLI LOKACIJU", "ALLOW LOCATION", "РАЗРЕШИТЬ", "STANDORT ERLAUBEN")
+        Item.LOCATION_ALWAYS -> t("DOZVOLI UVEK", "ALLOW ALL THE TIME", "РАЗРЕШИТЬ ВСЕГДА", "IMMER ERLAUBEN")
+        Item.SMS -> t("DOZVOLI SMS", "ALLOW SMS", "РАЗРЕШИТЬ SMS", "SMS ERLAUBEN")
+        Item.NOTIFICATIONS -> t("DOZVOLI OBAVEŠTENJA", "ALLOW NOTIFICATIONS", "РАЗРЕШИТЬ УВЕДОМЛЕНИЯ", "BENACHRICHTIGUNGEN ERLAUBEN")
+        Item.FULL_SCREEN -> t("OTVORI PODEŠAVANJE", "OPEN SETTING", "ОТКРЫТЬ НАСТРОЙКУ", "EINSTELLUNG ÖFFNEN")
+        Item.BATTERY -> t("DOZVOLI RAD U POZADINI", "ALLOW BACKGROUND WORK", "РАЗРЕШИТЬ РАБОТУ В ФОНЕ", "HINTERGRUND ERLAUBEN")
+        Item.GPS_ON -> t("UKLJUČI LOKACIJU", "TURN ON LOCATION", "ВКЛЮЧИТЬ ГЕОЛОКАЦИЮ", "STANDORT EINSCHALTEN")
+        Item.VENDOR -> t("OTVORI PODEŠAVANJA PROIZVOĐAČA", "OPEN MANUFACTURER SETTINGS", "ОТКРЫТЬ НАСТРОЙКИ ПРОИЗВОДИТЕЛЯ", "HERSTELLEREINSTELLUNGEN ÖFFNEN")
+    }
+
+    private fun onItemAction(item: Item) {
+        when (item) {
+            Item.LOCATION -> requestOrSettings(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), "askedLocation")
+            Item.LOCATION_ALWAYS -> {
+                if (!PhoneReadiness.isOk(this, Item.LOCATION)) {
+                    Toast.makeText(this, t("Najpre odobrite stavku „Lokacija (precizna)“.", "First allow \"Location (precise)\".", "Сначала разрешите «Местоположение (точное)».", "Zuerst „Standort (genau)“ erlauben."), Toast.LENGTH_LONG).show()
+                    return
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    requestOrSettings(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), "askedBgLocation")
+                }
+            }
+            Item.SMS -> requestOrSettings(arrayOf(Manifest.permission.SEND_SMS), "askedSms")
+            Item.NOTIFICATIONS -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !PhoneReadiness.granted(this, Manifest.permission.POST_NOTIFICATIONS)) {
+                    requestOrSettings(arrayOf(Manifest.permission.POST_NOTIFICATIONS), "askedNotif")
+                } else {
+                    PhoneReadiness.openNotificationSettings(this)
+                }
+            }
+            Item.FULL_SCREEN -> PhoneReadiness.openFullScreenSettings(this)
+            Item.BATTERY -> PhoneReadiness.openBatterySettings(this)
+            Item.GPS_ON -> PhoneReadiness.openLocationSourceSettings(this)
+            Item.VENDOR -> PhoneReadiness.openVendorSettings(this)
+        }
+    }
+
+    // Prvi put traži dozvolu sistemskim prozorom. Ako ju je korisnik već odbio tako da
+    // Android više ne prikazuje prozor, otvara podešavanja aplikacije sa uputstvom.
+    private fun requestOrSettings(permissions: Array<String>, askedKey: String) {
+        val prefs = getSharedPreferences("savio_prefs", MODE_PRIVATE)
+        val askedBefore = prefs.getBoolean(askedKey, false)
+        val canShowDialog = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(this, it) }
+        if (askedBefore && !canShowDialog) {
+            AlertDialog.Builder(this)
+                .setTitle(t("Odobrite ručno", "Allow manually", "Разрешите вручную", "Manuell erlauben"))
+                .setMessage(t(
+                    "Android više ne prikazuje prozor za ovu dozvolu jer je ranije odbijena.\n\nNa sledećem ekranu otvorite „Dozvole“ i odobrite: ${itemTitleFor(permissions)}.",
+                    "Android no longer shows the dialog because it was denied before.\n\nOn the next screen open \"Permissions\" and allow: ${itemTitleFor(permissions)}.",
+                    "Android больше не показывает окно, так как ранее было отказано.\n\nОткройте «Разрешения» и разрешите: ${itemTitleFor(permissions)}.",
+                    "Android zeigt den Dialog nicht mehr an, da er abgelehnt wurde.\n\nÖffnen Sie „Berechtigungen“ und erlauben Sie: ${itemTitleFor(permissions)}."
+                ))
+                .setPositiveButton(t("OTVORI PODEŠAVANJA", "OPEN SETTINGS", "ОТКРЫТЬ НАСТРОЙКИ", "EINSTELLUNGEN ÖFFNEN")) { _, _ ->
+                    PhoneReadiness.openAppSettings(this)
+                }
+                .setNegativeButton(t("ODUSTANI", "CANCEL", "ОТМЕНА", "ABBRECHEN"), null)
+                .show()
+            return
+        }
+        prefs.edit().putBoolean(askedKey, true).apply()
+        ActivityCompat.requestPermissions(this, permissions, permissionRequestCode)
+    }
+
+    private fun itemTitleFor(permissions: Array<String>): String = when (permissions.first()) {
+        Manifest.permission.ACCESS_BACKGROUND_LOCATION -> t("Lokacija → Dozvoli uvek", "Location → Allow all the time", "Местоположение → Разрешить всегда", "Standort → Immer zulassen")
+        Manifest.permission.SEND_SMS -> t("SMS", "SMS", "SMS", "SMS")
+        Manifest.permission.POST_NOTIFICATIONS -> t("Obaveštenja", "Notifications", "Уведомления", "Benachrichtigungen")
+        else -> t("Lokacija", "Location", "Местоположение", "Standort")
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == permissionRequestCode) buildScreen()
+    }
+
+    // ─────────────────────────────────────────────
+    // IZGLED KARTICE
+    // ─────────────────────────────────────────────
+
+    private fun buildItemCard(number: Int, item: Item, ok: Boolean): LinearLayout {
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(24, 20, 24, 20)
@@ -207,7 +298,7 @@ class OnboardingActivity : AppCompatActivity() {
         val cardBg = GradientDrawable()
         cardBg.setColor(Color.rgb(18, 22, 30))
         cardBg.cornerRadius = 16f
-        cardBg.setStroke(2, Color.rgb(40, 50, 70))
+        cardBg.setStroke(2, if (ok) Color.rgb(0, 110, 50) else Color.rgb(150, 40, 40))
         card.background = cardBg
 
         val cardParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -220,13 +311,13 @@ class OnboardingActivity : AppCompatActivity() {
         headerRow.setPadding(0, 0, 0, 8)
 
         val numberBadge = TextView(this)
-        numberBadge.text = number
+        numberBadge.text = number.toString()
         numberBadge.textSize = 16f
         numberBadge.setTextColor(Color.WHITE)
         numberBadge.gravity = Gravity.CENTER
         val badgeBg = GradientDrawable()
         badgeBg.shape = GradientDrawable.OVAL
-        badgeBg.setColor(Color.rgb(0, 100, 180))
+        badgeBg.setColor(if (ok) Color.rgb(0, 130, 60) else Color.rgb(180, 40, 40))
         numberBadge.background = badgeBg
         val badgeParams = LinearLayout.LayoutParams(dpToPx(36), dpToPx(36))
         badgeParams.setMargins(0, 0, 16, 0)
@@ -234,95 +325,50 @@ class OnboardingActivity : AppCompatActivity() {
         numberBadge.typeface = android.graphics.Typeface.DEFAULT_BOLD
 
         val titleText = TextView(this)
-        titleText.text = title
+        titleText.text = (if (ok) "✅ " else "❌ ") + itemTitle(item)
         titleText.textSize = 16f
         titleText.setTextColor(Color.WHITE)
         titleText.typeface = android.graphics.Typeface.DEFAULT_BOLD
 
         headerRow.addView(numberBadge)
         headerRow.addView(titleText)
+        card.addView(headerRow)
+
+        if (ok) return card
 
         val descText = TextView(this)
-        descText.text = description
+        descText.text = itemWhy(item)
         descText.textSize = 13f
-        descText.setTextColor(Color.rgb(160, 160, 160))
+        descText.setTextColor(Color.rgb(190, 190, 190))
         descText.setPadding(0, 0, 0, 16)
+        card.addView(descText)
 
         val btn = Button(this)
-        btn.text = buttonText
+        btn.text = itemButton(item)
         btn.setTextColor(Color.WHITE)
-        btn.setBackgroundColor(buttonColor)
+        btn.setBackgroundColor(Color.rgb(0, 100, 180))
         btn.textSize = 14f
-        btn.isEnabled = enabled
-        if (!enabled) btn.alpha = 0.6f
-        btn.setOnClickListener { onClick() }
-
-        card.addView(headerRow)
-        card.addView(descText)
+        btn.setOnClickListener { onItemAction(item) }
         card.addView(btn)
 
-        return card
-    }
-
-    private fun checkAllPermissions(): Boolean {
-        val permissions = listOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.SEND_SMS
-        )
-        return permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
-    }
-
-    private fun requestAllPermissions() {
-        val permissions = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.SEND_SMS
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        ActivityCompat.requestPermissions(this, permissions.toTypedArray(), permissionRequestCode)
-    }
-
-    private fun isBatteryOptimizationEnabled(): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            return !pm.isIgnoringBatteryOptimizations(packageName)
-        }
-        return false
-    }
-
-    private fun openBatterySettings() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                intent.data = Uri.parse("package:$packageName")
-                startActivity(intent)
+        // Podešavanje proizvođača Android ne može da proveri — korisnik potvrđuje sam
+        if (item == Item.VENDOR) {
+            val btnDone = Button(this)
+            btnDone.text = t("✔ URADIO SAM", "✔ DONE", "✔ ГОТОВО", "✔ ERLEDIGT")
+            btnDone.setTextColor(Color.WHITE)
+            btnDone.setBackgroundColor(Color.rgb(0, 130, 60))
+            btnDone.textSize = 14f
+            val doneParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            doneParams.setMargins(0, 12, 0, 0)
+            btnDone.layoutParams = doneParams
+            btnDone.setOnClickListener {
+                PhoneReadiness.confirmVendorSetup(this)
+                buildScreen()
             }
-        } catch (e: Exception) {
-            try {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            } catch (_: Exception) {}
+            card.addView(btnDone)
         }
-    }
 
-    private fun openNotificationSettings() {
-        try {
-            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            intent.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            startActivity(intent)
-        } catch (e: Exception) {
-            try {
-                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                intent.data = Uri.parse("package:$packageName")
-                startActivity(intent)
-            } catch (_: Exception) {}
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == permissionRequestCode) buildScreen()
+        return card
     }
 
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
