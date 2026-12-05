@@ -2,7 +2,7 @@ name: Build SAVIO SOS APK
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, savio5, 'claude/**' ]
 
 jobs:
   build:
