@@ -555,10 +555,11 @@ class LocationMonitorService : Service(), LocationListener {
 
             Koordinate:
             $lat, $lon
+            {KVALITET}
 
             Napomena:
             Korisnik treba da ostane na novoj lokaciji osim ako je životno ugrožen.
-        """.trimIndent()
+        """.trimIndent().replace("{KVALITET}", LocationText.quality(location))
 
         sosNumbers.forEach { number ->
             sendSms(number, message)
@@ -588,7 +589,8 @@ class LocationMonitorService : Service(), LocationListener {
 
             Koordinate:
             $lat, $lon
-        """.trimIndent()
+            {KVALITET}
+        """.trimIndent().replace("{KVALITET}", LocationText.quality(location))
 
         sosNumbers.forEach { number ->
             sendSms(number, message)
@@ -610,7 +612,7 @@ class LocationMonitorService : Service(), LocationListener {
 
             Koordinate:
             $lat, $lon
-            """.trimIndent()
+            """.trimIndent() + "\n" + LocationText.quality(location!!)
         } else {
             "Lokacija trenutno nije dostupna."
         }
@@ -627,10 +629,10 @@ class LocationMonitorService : Service(), LocationListener {
                 Baterija uređaja je na $battery%.
                 Uređaj se može uskoro isključiti.
 
-                $locationText
+                {LOKACIJA}
 
                 Korisnik je upozoren da sacuva bateriju.
-            """.trimIndent()
+            """.trimIndent().replace("{LOKACIJA}", locationText)
 
             sosNumbers.forEach { number -> sendSms(number, message) }
             playBatteryWarningTone()
@@ -649,10 +651,10 @@ class LocationMonitorService : Service(), LocationListener {
                 Uređaj ce se uskoro ugasiti.
                 Ovo je možda poslednja poruka sa lokacijom.
 
-                $locationText
+                {LOKACIJA}
 
                 Hitno delujte.
-            """.trimIndent()
+            """.trimIndent().replace("{LOKACIJA}", locationText)
 
             sosNumbers.forEach { number -> sendSms(number, message) }
             playBatteryWarningTone()

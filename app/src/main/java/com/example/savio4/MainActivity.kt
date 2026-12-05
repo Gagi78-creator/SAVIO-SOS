@@ -879,7 +879,7 @@ class MainActivity : AppCompatActivity() {
         val time = SimpleDateFormat("dd.MM.yyyy. HH:mm:ss", Locale.getDefault()).format(Date())
         val battery = getBatteryPercent()
         val locationText = if (location != null) {
-            "Lokacija:\nhttps://maps.google.com/?q=${location.latitude},${location.longitude}\n\nKoordinate:\n${location.latitude}, ${location.longitude}"
+            "Lokacija:\nhttps://maps.google.com/?q=${location.latitude},${location.longitude}\n\nKoordinate:\n${location.latitude}, ${location.longitude}\n${LocationText.quality(location)}"
         } else "Lokacija trenutno nije dostupna."
 
         return "SOS UPOZORENJE!\n\nIncident ID: $incidentId\n\nPRIORITET: $priority\nSTANJE: $condition\n\nIme i prezime: $fullName\nGodine: $age\nTelefon: $phone\nKrvna grupa: $bloodType\nHronicne bolesti: $chronicDiseases\n\nVreme aktivacije: $time\nBaterija: $battery%\n\n$locationText\n\nNapomena: Osoba je upozorena da ne napusta lokaciju."
