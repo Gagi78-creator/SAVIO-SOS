@@ -917,7 +917,7 @@ class MainActivity : AppCompatActivity() {
     private fun sendSms(number: String, message: String) {
         try {
             val smsManager = SmsManager.getDefault()
-            val parts = smsManager.divideMessage(message)
+            val parts = smsManager.divideMessage(SmsText.toGsm(message))
             smsManager.sendMultipartTextMessage(number, null, parts, null, null)
         } catch (e: Exception) {
             Toast.makeText(this, "SMS greška za $number: ${e.message}", Toast.LENGTH_LONG).show()

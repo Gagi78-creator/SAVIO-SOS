@@ -276,7 +276,7 @@ class ReadinessActivity : AppCompatActivity() {
 
         try {
             val smsManager = SmsManager.getDefault()
-            val parts = smsManager.divideMessage(message)
+            val parts = smsManager.divideMessage(SmsText.toGsm(message))
             smsManager.sendMultipartTextMessage(testNumber, null, parts, null, null)
 
             Toast.makeText(
