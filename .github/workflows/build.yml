@@ -1,0 +1,35 @@
+name: Build SAVIO SOS APK
+
+on:
+  push:
+    branches: [ master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout kod
+        uses: actions/checkout@v4
+
+      - name: Podesi Java 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Napravi google-services.json iz GitHub Secret
+        run: echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 --decode > app/google-services.json
+
+      - name: Dozvoli izvrsavanje gradlew
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK kao artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: savio-sos-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
