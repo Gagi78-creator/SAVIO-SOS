@@ -21,33 +21,15 @@ jobs:
       - name: Napravi google-services.json iz GitHub Secret
         run: echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 --decode > app/google-services.json
 
-      - name: Napravi keystore fajl iz GitHub Secret
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > app/savio-release.jks
-
-      - name: Daj dozvolu za gradlew
+      - name: Dozvoli izvrsavanje gradlew
         run: chmod +x gradlew
 
-      - name: Build Release APK
-        run: ./gradlew assembleRelease
-        env:
-          KEYSTORE_PATH: savio-release.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-
-      - name: Potpisi APK
-        uses: r0adkll/sign-android-release@v1
-        id: sign
-        with:
-          releaseDirectory: app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.KEYSTORE_BASE64 }}
-          alias: ${{ secrets.KEY_ALIAS }}
-          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
 
       - name: Upload APK kao artifact
         uses: actions/upload-artifact@v4
         with:
-          name: savio-sos-release
-          path: app/build/outputs/apk/release/*.apk
+          name: savio-sos-debug
+          path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
