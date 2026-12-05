@@ -37,6 +37,10 @@ class LocationMonitorService : Service(), LocationListener {
     private var warningSent = false
     private var sosNumbers: ArrayList<String> = arrayListOf()
     private var lastKnownLocation: Location? = null
+    // SAVIO5 KORAK 3: slanje polozaja u Firebase iz servisa
+    private var incidentId: String = ""
+    private var lastFirebasePush: Long = 0L
+    private var lastGpsFix: Long = 0L
 
     // IZMENA #1: ÄŒuvamo poslednju lokaciju od koje merimo pomeranje
     // Nakon potvrde upozorenja, ovo se aÅ¾urira na novu poziciju
@@ -108,6 +112,28 @@ class LocationMonitorService : Service(), LocationListener {
         }
     }
 
+    // SAVIO5 KORAK 3B: otkucaj svakih 30 s dok traje SOS (i kad telefon miruje)
+    private val heartbeatRunnable = object : Runnable {
+        override fun run() {
+            if (incidentId.isNotEmpty()) {
+                try {
+                    val now = System.currentTimeMillis()
+                    val timeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                    com.google.firebase.database.FirebaseDatabase.getInstance()
+                        .getReference("sos_locations")
+                        .child(incidentId)
+                        .updateChildren(mapOf(
+                            "lastSignal" to now,
+                            "lastSignalTime" to timeStr,
+                            "battery" to getBatteryPercent()
+                        ))
+                } catch (_: Exception) {
+                }
+            }
+            handler.postDelayed(this, 30_000L)
+        }
+    }
+
     private val periodicRunnable = object : Runnable {
         override fun run() {
             lastKnownLocation?.let {
@@ -148,6 +174,11 @@ class LocationMonitorService : Service(), LocationListener {
             sosNumbers = incomingNumbers
         }
 
+        val incomingIncident = intent?.getStringExtra("incident_id")
+        if (!incomingIncident.isNullOrEmpty()) {
+            incidentId = incomingIncident
+        }
+
         val incomingLat = intent?.getDoubleExtra("start_lat", Double.NaN) ?: Double.NaN
         val incomingLon = intent?.getDoubleExtra("start_lon", Double.NaN) ?: Double.NaN
 
@@ -166,6 +197,8 @@ class LocationMonitorService : Service(), LocationListener {
         }
         startLocationUpdates()
         startPeriodicLocationSending()
+        handler.removeCallbacks(heartbeatRunnable)
+        handler.postDelayed(heartbeatRunnable, 30_000L)
 
         return START_STICKY
     }
@@ -260,6 +293,7 @@ class LocationMonitorService : Service(), LocationListener {
 
     override fun onLocationChanged(location: Location) {
         lastKnownLocation = location
+        pushLocationToFirebase(location)
 
         if (warningSent) return
 
@@ -287,6 +321,34 @@ class LocationMonitorService : Service(), LocationListener {
             sendMovedLocationSms(location, distance)
             openWarningScreen(location, distance)
             showFullScreenWarningNotification(location, distance)
+        }
+    }
+
+    // SAVIO5 KORAK 3: polozaj ide u Firebase iz servisa, i kad je ekran ugasen
+    private fun pushLocationToFirebase(location: Location) {
+        if (incidentId.isEmpty()) return
+        if (location.latitude == 0.0 && location.longitude == 0.0) return
+        val now = System.currentTimeMillis()
+        if (location.provider == LocationManager.GPS_PROVIDER) {
+            lastGpsFix = now
+        } else if (now - lastGpsFix < 20_000L) {
+            return   // svez GPS postoji, grubu mrezni polozaj ne saljemo
+        }
+        if (now - lastFirebasePush < 5_000L) return
+        lastFirebasePush = now
+        try {
+            val timeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+            com.google.firebase.database.FirebaseDatabase.getInstance()
+                .getReference("sos_locations")
+                .child(incidentId)
+                .updateChildren(mapOf(
+                    "lat" to location.latitude,
+                    "lon" to location.longitude,
+                    "accuracy" to (if (location.hasAccuracy()) location.accuracy.toDouble() else -1.0),
+                    "lastUpdate" to now,
+                    "lastUpdateTime" to timeStr
+                ))
+        } catch (_: Exception) {
         }
     }
 
@@ -598,6 +660,7 @@ class LocationMonitorService : Service(), LocationListener {
 
     override fun onDestroy() {
         handler.removeCallbacks(periodicRunnable)
+        handler.removeCallbacks(heartbeatRunnable)
         handler.removeCallbacks(alarmRunnable)
         stopWarningAlarm()
 

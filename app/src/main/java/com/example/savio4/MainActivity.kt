@@ -37,10 +37,7 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
 
     private val sosNumbers = listOf(
-        "+381652013323",
-        "+381691604996",
-        "+381655689578",
-        "+381617619960"
+        "+381652013323"
     )
 
     private val permissionRequestCode = 101
@@ -69,7 +66,6 @@ class MainActivity : AppCompatActivity() {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
             Manifest.permission.SEND_SMS,
-            Manifest.permission.CALL_PHONE,
             Manifest.permission.POST_NOTIFICATIONS
         )
         val missingPermissions = permissions.filter {
@@ -175,7 +171,6 @@ class MainActivity : AppCompatActivity() {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION -> t("GPS lokacija", "GPS location", "GPS местоположение", "GPS-Standort")
             Manifest.permission.SEND_SMS -> t("Slanje SMS poruka", "Send SMS messages", "Отправка SMS", "SMS senden")
-            Manifest.permission.CALL_PHONE -> t("Telefonski pozivi", "Phone calls", "Телефонные звонки", "Telefonanrufe")
             Manifest.permission.POST_NOTIFICATIONS -> t("Obaveštenja", "Notifications", "Уведомления", "Benachrichtigungen")
             else -> permission.substringAfterLast(".")
         }
@@ -522,10 +517,10 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(t("POTVRDA SOS AKTIVACIJE", "CONFIRM SOS ACTIVATION", "ПОДТВЕРЖДЕНИЕ АКТИВАЦИИ SOS", "SOS-AKTIVIERUNG BESTÄTIGEN"))
             .setMessage(t(
-                "Odabrano stanje:\n$localizedCondition\n\nPrioritet:\n$localizedPriority\n\nAko nastavite, aplikacija će:\n• poslati GPS koordinate\n• poslati SMS na definisane brojeve\n• pokrenuti poziv ka primarnom broju\n• pokrenuti nadzor pomeranja preko 50 metara\n\nNastavite samo ako postoji stvarna potreba.",
-                "Selected condition:\n$localizedCondition\n\nPriority:\n$localizedPriority\n\nIf you continue, the app will:\n• send GPS coordinates\n• send SMS to defined numbers\n• start a call to primary number\n• start movement monitoring over 50 meters\n\nContinue only if there is real need.",
-                "Выбранное состояние:\n$localizedCondition\n\nПриоритет:\n$localizedPriority\n\nПриложение выполнит:\n• отправит GPS-координаты\n• отправит SMS\n• выполнит звонок\n• запустит контроль перемещения\n\nПродолжайте только при реальной необходимости.",
-                "Ausgewählter Zustand:\n$localizedCondition\n\nPriorität:\n$localizedPriority\n\nDie App wird:\n• GPS-Koordinaten senden\n• SMS senden\n• Anruf starten\n• Bewegungsüberwachung starten\n\nNur bei echter Notwendigkeit fortfahren."
+                "Odabrano stanje:\n$localizedCondition\n\nPrioritet:\n$localizedPriority\n\nAko nastavite, aplikacija će:\n• poslati GPS koordinate\n• poslati SMS na definisane brojeve\n• pokrenuti nadzor pomeranja preko 50 metara\n\nNastavite samo ako postoji stvarna potreba.",
+                "Selected condition:\n$localizedCondition\n\nPriority:\n$localizedPriority\n\nIf you continue, the app will:\n• send GPS coordinates\n• send SMS to defined numbers\n• start movement monitoring over 50 meters\n\nContinue only if there is real need.",
+                "Выбранное состояние:\n$localizedCondition\n\nПриоритет:\n$localizedPriority\n\nПриложение выполнит:\n• отправит GPS-координаты\n• отправит SMS\n• запустит контроль перемещения\n\nПродолжайте только при реальной необходимости.",
+                "Ausgewählter Zustand:\n$localizedCondition\n\nPriorität:\n$localizedPriority\n\nDie App wird:\n• GPS-Koordinaten senden\n• SMS senden\n• Bewegungsüberwachung starten\n\nNur bei echter Notwendigkeit fortfahren."
             ))
             .setPositiveButton(t("AKTIVIRAJ SOS", "ACTIVATE SOS", "АКТИВИРОВАТЬ SOS", "SOS AKTIVIEREN")) { _, _ -> activateSos(priority, condition) }
             .setNegativeButton(t("ODUSTANI", "CANCEL", "ОТМЕНА", "ABBRECHEN"), null)
@@ -595,10 +590,10 @@ class MainActivity : AppCompatActivity() {
     private fun activateSos(priority: String, condition: String) {
         if (!hasRequiredPermissions()) {
             status.text = t(
-                "Nedostaju dozvole za GPS, SMS ili poziv.",
-                "Missing permissions for GPS, SMS or call.",
-                "Отсутствуют разрешения для GPS, SMS или звонка.",
-                "Fehlende Berechtigungen für GPS, SMS oder Anruf."
+                "Nedostaju dozvole za GPS ili SMS.",
+                "Missing permissions for GPS or SMS.",
+                "Отсутствуют разрешения для GPS или SMS.",
+                "Fehlende Berechtigungen für GPS oder SMS."
             )
             requestNeededPermissions()
             return
@@ -640,10 +635,6 @@ class MainActivity : AppCompatActivity() {
             status.text = buildSosActivatedStatusText(incidentId, priority, condition)
             mainContainer.removeAllViews()
             buildHomeScreen()
-            // Poziv posle buildHomeScreen — foreground servis mora biti aktivan pre dialera
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                callPrimaryNumber()
-            }, 1500)
         }
     }
 
@@ -739,8 +730,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun hasRequiredPermissions(): Boolean {
         return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+                ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun getFreshLocation(callback: (Location?) -> Unit) {
@@ -929,17 +919,6 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, "SMS greška za $number: ${e.message}", Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun callPrimaryNumber() {
-        try {
-            val intent = Intent(Intent.ACTION_CALL)
-            intent.data = Uri.parse("tel:${sosNumbers.first()}")
-            startActivity(intent)
-        } catch (e: Exception) {
-            Toast.makeText(this, "Greška pri pozivu: ${e.message}", Toast.LENGTH_LONG).show()
-        }
-        // TTS iskljucen — zbunjuje ugrozeno lice
     }
 
     private fun startTtsMessage() {

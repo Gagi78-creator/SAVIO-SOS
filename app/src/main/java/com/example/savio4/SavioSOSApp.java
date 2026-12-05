@@ -35,5 +35,14 @@ public class SavioSOSApp extends Application {
         // Postavi putanju za offline mape (keš tile-ova)
         Configuration.getInstance().setOsmdroidBasePath(getFilesDir());
         Configuration.getInstance().setOsmdroidTileCache(getCacheDir());
+
+        // SAVIO5 KORAK 4: tiha anonimna prijava u Firebase (priprema za pravilo auth != null)
+        try {
+            com.google.firebase.auth.FirebaseAuth auth = com.google.firebase.auth.FirebaseAuth.getInstance();
+            if (auth.getCurrentUser() == null) {
+                auth.signInAnonymously();
+            }
+        } catch (Exception ignored) {
+        }
     }
 }

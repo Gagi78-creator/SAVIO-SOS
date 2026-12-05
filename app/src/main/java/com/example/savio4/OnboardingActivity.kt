@@ -68,10 +68,10 @@ class OnboardingActivity : AppCompatActivity() {
             number = "1",
             title = t("DOZVOLE ZA APLIKACIJU", "APP PERMISSIONS", "РАЗРЕШЕНИЯ ПРИЛОЖЕНИЯ", "APP-BERECHTIGUNGEN"),
             description = t(
-                "Lokacija (GPS), Slanje SMS, Telefonski pozivi, Obaveštenja",
-                "Location (GPS), Send SMS, Phone calls, Notifications",
-                "Местоположение (GPS), Отправка SMS, Звонки, Уведомления",
-                "Standort (GPS), SMS senden, Anrufe, Benachrichtigungen"
+                "Lokacija (GPS), Slanje SMS, Obaveštenja",
+                "Location (GPS), Send SMS, Notifications",
+                "Местоположение (GPS), Отправка SMS, Уведомления",
+                "Standort (GPS), SMS senden, Benachrichtigungen"
             ),
             buttonText = if (allPermsGranted)
                 t("✅ SVE DOZVOLE ODOBRENE", "✅ ALL PERMISSIONS GRANTED", "✅ ВСЕ РАЗРЕШЕНИЯ ОДОБРЕНЫ", "✅ ALLE BERECHTIGUNGEN ERTEILT")
@@ -267,8 +267,7 @@ class OnboardingActivity : AppCompatActivity() {
     private fun checkAllPermissions(): Boolean {
         val permissions = listOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.CALL_PHONE
+            Manifest.permission.SEND_SMS
         )
         return permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
     }
@@ -277,8 +276,7 @@ class OnboardingActivity : AppCompatActivity() {
         val permissions = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.CALL_PHONE
+            Manifest.permission.SEND_SMS
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             permissions.add(Manifest.permission.POST_NOTIFICATIONS)

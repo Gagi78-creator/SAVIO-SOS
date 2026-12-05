@@ -62,7 +62,6 @@ class ReadinessActivity : AppCompatActivity() {
         val gpsEnabled = isGpsEnabled()
         val fineLocation = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
         val smsAllowed = hasPermission(Manifest.permission.SEND_SMS)
-        val callAllowed = hasPermission(Manifest.permission.CALL_PHONE)
         val notificationsAllowed = areNotificationsAllowed()
         val batteryUnrestricted = isBatteryUnrestricted()
         val gsmAvailable = isGsmAvailable()
@@ -72,7 +71,6 @@ class ReadinessActivity : AppCompatActivity() {
             gpsEnabled,
             fineLocation,
             smsAllowed,
-            callAllowed,
             notificationsAllowed,
             batteryUnrestricted,
             gsmAvailable
@@ -188,7 +186,6 @@ class ReadinessActivity : AppCompatActivity() {
         gpsEnabled: Boolean,
         fineLocation: Boolean,
         smsAllowed: Boolean,
-        callAllowed: Boolean,
         notificationsAllowed: Boolean,
         batteryUnrestricted: Boolean,
         gsmAvailable: Boolean
@@ -203,8 +200,6 @@ class ReadinessActivity : AppCompatActivity() {
             ${if (fineLocation) ok else bad} ${t("Precizna lokacija", "Precise location", "Точная геолокация", "Genauer Standort")}: ${yesNo(fineLocation, t("DOZVOLJENA", "ALLOWED", "РАЗРЕШЕНА", "ERLAUBT"), t("NIJE DOZVOLJENA", "NOT ALLOWED", "НЕ РАЗРЕШЕНА", "NICHT ERLAUBT"))}
 
             ${if (smsAllowed) ok else bad} SMS: ${yesNo(smsAllowed, t("DOZVOLJEN", "ALLOWED", "РАЗРЕШЕНО", "ERLAUBT"), t("NIJE DOZVOLJEN", "NOT ALLOWED", "НЕ РАЗРЕШЕНО", "NICHT ERLAUBT"))}
-
-            ${if (callAllowed) ok else bad} ${t("Pozivi", "Calls", "Звонки", "Anrufe")}: ${yesNo(callAllowed, t("DOZVOLJENI", "ALLOWED", "РАЗРЕШЕНЫ", "ERLAUBT"), t("NISU DOZVOLJENI", "NOT ALLOWED", "НЕ РАЗРЕШЕНЫ", "NICHT ERLAUBT"))}
 
             ${if (notificationsAllowed) ok else bad} ${t("Obaveštenja", "Notifications", "Уведомления", "Benachrichtigungen")}: ${yesNo(notificationsAllowed, t("UKLJUČENA", "ON", "ВКЛЮЧЕНЫ", "EIN"), t("ISKLJUČENA", "OFF", "ВЫКЛЮЧЕНЫ", "AUS"))}
 
@@ -244,10 +239,8 @@ class ReadinessActivity : AppCompatActivity() {
     private fun isGsmAvailable(): Boolean {
         return try {
             val telephonyManager = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-            val state = telephonyManager.dataState
-            val networkType = telephonyManager.networkType
-            telephonyManager.simState == TelephonyManager.SIM_STATE_READY &&
-                    networkType != TelephonyManager.NETWORK_TYPE_UNKNOWN
+            // SAVIO5 KORAK 5a: samo SIM stanje (ne zahteva READ_PHONE_STATE)
+            telephonyManager.simState == TelephonyManager.SIM_STATE_READY
         } catch (_: Exception) {
             false
         }
