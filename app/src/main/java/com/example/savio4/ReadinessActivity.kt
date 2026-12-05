@@ -23,7 +23,7 @@ import androidx.core.content.ContextCompat
 
 class ReadinessActivity : AppCompatActivity() {
 
-    private val testNumber = "+381652013323"
+    private val testNumber = SosConfig.SOS_NUMBER
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

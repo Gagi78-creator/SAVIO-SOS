@@ -23,9 +23,9 @@ class BootReceiver : BroadcastReceiver() {
         val incidentPriority = prefs.getString("incidentPriority", "") ?: ""
         val incidentCondition = prefs.getString("incidentCondition", "") ?: ""
 
-        // Rekonstruiši SOS brojeve — podrazumevani broj ako nema u prefs
-        val sosPhone = prefs.getString("sosPhone", "+381652013323") ?: "+381652013323"
-        val sosNumbers = arrayListOf(sosPhone)
+        // Isti SOS broj kao pre restarta (SosConfig.kt). Ranije se čitao "sosPhone" iz
+        // podešavanja, gde je stara verzija aplikacije mogla ostaviti drugi broj.
+        val sosNumbers = ArrayList(SosConfig.SOS_NUMBERS)
 
         val serviceIntent = Intent(context, LocationMonitorService::class.java).apply {
             putExtra("start_lat", startLat)

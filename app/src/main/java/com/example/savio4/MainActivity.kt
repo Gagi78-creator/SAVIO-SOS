@@ -36,9 +36,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private var tts: TextToSpeech? = null
 
-    private val sosNumbers = listOf(
-        "+381652013323"
-    )
+    // SOS broj se menja samo u SosConfig.kt
+    private val sosNumbers = SosConfig.SOS_NUMBERS
 
     private val permissionRequestCode = 101
 

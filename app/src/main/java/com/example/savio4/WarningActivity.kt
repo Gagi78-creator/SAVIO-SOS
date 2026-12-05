@@ -15,7 +15,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 class WarningActivity : AppCompatActivity() {
 
-    private var sosNumbers = arrayListOf("+381652013323")
+    private var sosNumbers = ArrayList(SosConfig.SOS_NUMBERS)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
