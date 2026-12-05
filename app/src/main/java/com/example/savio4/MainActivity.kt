@@ -755,17 +755,18 @@ class MainActivity : AppCompatActivity() {
             val handler = android.os.Handler(mainLooper)
             handler.postDelayed(timeoutRunnable, 8000L)
             var requested = false
-            if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) { locationManager.requestSingleUpdate(LocationManager.GPS_PROVIDER, listener, mainLooper); requested = true }
-            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) { locationManager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, listener, mainLooper); requested = true }
+            // GPS + mreža + FUSED (Android 12+): prvi koji javi lokaciju pobeđuje
+            for (provider in LocationSources.singleUpdateProviders(locationManager)) {
+                try { locationManager.requestSingleUpdate(provider, listener, mainLooper); requested = true } catch (_: Exception) {}
+            }
             if (!requested) { handler.removeCallbacks(timeoutRunnable); called = true; callback(getLastKnownLocation()) }
         } catch (e: Exception) { callback(getLastKnownLocation()) }
     }
 
     private fun getLastKnownLocation(): Location? {
         val locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val gpsLocation = try { locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER) } catch (e: SecurityException) { null }
-        val networkLocation = try { locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) } catch (e: SecurityException) { null }
-        return gpsLocation ?: networkLocation
+        // Najnovija iz svih izvora (ranije je stari GPS fiks imao prednost nad svežim mrežnim)
+        return LocationSources.freshestLastKnown(locationManager)
     }
 
     // ─────────────────────────────────────────────
@@ -796,7 +797,9 @@ class MainActivity : AppCompatActivity() {
                     "lastUpdateTime" to timeStr
                 ))
 
-                // Upozorenje na svakih 50 metara
+                // Upozorenje na svakih 50 metara — samo za dovoljno precizne fiksove (±50 m),
+                // da mrežna lokacija u zgradi ne izaziva lažna upozorenja
+                if (location.hasAccuracy() && location.accuracy > 50f) return
                 if (victimLastLat != 0.0 && victimLastLon != 0.0) {
                     val results = FloatArray(1)
                     android.location.Location.distanceBetween(victimLastLat, victimLastLon, lat, lon, results)
@@ -818,8 +821,8 @@ class MainActivity : AppCompatActivity() {
 
         try {
             // Smanjen interval — svake 5 sekundi, minimalno 5 metara
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5_000L, 5f, victimLocationListener!!, mainLooper)
-            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5_000L, 5f, victimLocationListener!!, mainLooper)
+            // GPS + mreža + pasivni + FUSED, svakih 5 sekundi
+            LocationSources.register(locationManager, victimLocationListener!!, mainLooper)
         } catch (_: Exception) {}
     }
 

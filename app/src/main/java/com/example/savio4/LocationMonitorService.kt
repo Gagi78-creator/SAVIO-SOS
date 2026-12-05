@@ -22,6 +22,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.telephony.SmsManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -60,6 +61,24 @@ class LocationMonitorService : Service(), LocationListener {
     private var batteryWarning10Sent = false
 
     private val handler = Handler(Looper.getMainLooper())
+
+    // Wake Lock: CPU ostaje budan dok je SOS aktivan (kao u Vatrogasci GPS)
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    // Lokacija iz 4 izvora (vidi LocationSources.kt)
+    private var lastGpsFixMs = 0L
+
+    // Upozorenje kad korisnik ISKLJUČI lokaciju na telefonu
+    private var gpsOffSinceMs = 0L
+    private var gpsOffAlertCount = 0
+    private var gpsOffLastAlertMs = 0L
+    private val gpsOffNotificationId = 3002
+    private val gpsOffCheckRunnable = object : Runnable {
+        override fun run() {
+            checkGpsOff()
+            handler.postDelayed(this, 15_000L)
+        }
+    }
 
     private val channelId = "savio_sos_location_channel"
     private val alertChannelId = "savio_sos_alert_channel"
@@ -195,6 +214,13 @@ class LocationMonitorService : Service(), LocationListener {
         } else {
             startForeground(notificationId, buildNotification())
         }
+
+        if (wakeLock == null) {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "savio:LocationWakeLock")
+            wakeLock?.acquire()
+        }
+
         startLocationUpdates()
         startPeriodicLocationSending()
         handler.removeCallbacks(heartbeatRunnable)
@@ -268,11 +294,70 @@ class LocationMonitorService : Service(), LocationListener {
         val locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
         try {
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000L, 10f, this)
-            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 10f, this)
+            // GPS + mreža + pasivni + FUSED (Android 12+) — radi i u zatvorenom
+            LocationSources.register(locationManager, this, Looper.getMainLooper())
+            if (lastKnownLocation == null) lastKnownLocation = LocationSources.freshestLastKnown(locationManager)
         } catch (e: SecurityException) {
             stopSelf()
+            return
         }
+
+        handler.removeCallbacks(gpsOffCheckRunnable)
+        handler.post(gpsOffCheckRunnable)
+    }
+
+    // Proverava da li je lokacija isključena na telefonu. Posle 15 s oglašava alarm,
+    // pa ponavlja na 2 min, najviše 10 puta (kao Vatrogasci GPS).
+    private fun checkGpsOff() {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val gpsOn = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { true }
+        val now = System.currentTimeMillis()
+
+        if (gpsOn) {
+            if (gpsOffSinceMs != 0L) {
+                gpsOffSinceMs = 0L
+                gpsOffAlertCount = 0
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(gpsOffNotificationId)
+            }
+            return
+        }
+
+        if (gpsOffSinceMs == 0L) {
+            gpsOffSinceMs = now
+            return
+        }
+
+        if (now - gpsOffSinceMs >= 15_000L && gpsOffAlertCount < 10 && now - gpsOffLastAlertMs >= 120_000L) {
+            gpsOffAlertCount++
+            gpsOffLastAlertMs = now
+            playBatteryWarningTone()
+            showGpsOffNotification()
+        }
+    }
+
+    private fun showGpsOffNotification() {
+        val settingsIntent = Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this, 4002, settingsIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = "SOS je aktivan, a spasioci ne mogu da vide gde ste. Dodirnite ovo obaveštenje i uključite lokaciju."
+        val notification = NotificationCompat.Builder(this, alertChannelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle("SAVIO SOS: LOKACIJA JE ISKLJUČENA!")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(gpsOffNotificationId, notification)
     }
 
     private fun startPeriodicLocationSending() {
@@ -292,6 +377,10 @@ class LocationMonitorService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
+        val now = System.currentTimeMillis()
+        if (location.provider == LocationManager.GPS_PROVIDER) lastGpsFixMs = now
+        // GPS ima prednost; mrežni/fused fiks se uzima samo ako GPS ćuti > 20 s (u zgradi)
+        if (!LocationSources.shouldAccept(location, lastGpsFixMs, now)) return
         lastKnownLocation = location
         pushLocationToFirebase(location)
 
@@ -662,7 +751,15 @@ class LocationMonitorService : Service(), LocationListener {
         handler.removeCallbacks(periodicRunnable)
         handler.removeCallbacks(heartbeatRunnable)
         handler.removeCallbacks(alarmRunnable)
+        handler.removeCallbacks(gpsOffCheckRunnable)
         stopWarningAlarm()
+
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {
+        } finally {
+            wakeLock = null
+        }
 
         try {
             unregisterReceiver(smsSentReceiver)
